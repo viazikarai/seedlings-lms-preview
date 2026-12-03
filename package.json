@@ -1,0 +1,14 @@
+{
+  "name": "marjan-seedlings-lms-preview",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.7.0" },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "preview": "node server/preview.mjs",
+    "start": "node server/index.mjs",
+    "setup": "node server/setup.mjs"
+  }
+}

@@ -1,0 +1,27 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,readFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';
+import {generateKey,seal,open,CURRENT_SUITE} from '../server/crypto.mjs';import {storage} from '../server/storage.mjs';import {hashPassword,verifyPassword,digest} from '../server/auth.mjs';import {createLmsServer} from '../server/index.mjs';import {sampleState} from '../src/sample.js';
+test('ML-KEM encryption decrypts; tampering, context swaps, unknown suites and wrong keys fail',()=>{const key=generateKey('test-a'),ring={activeKeyId:key.id,keys:[key]},data={private:'Private record'};const e=seal(data,ring);assert.equal(e.suite,CURRENT_SUITE);assert.deepEqual(open(e,ring),data);assert(!JSON.stringify(e).includes('Private record'));assert.throws(()=>open({...e,keyId:'wrong'},ring));assert.throws(()=>open({...e,suite:'downgrade'},ring));assert.throws(()=>open(e,ring,'wrong-context'));assert.throws(()=>open({...e,tag:Buffer.alloc(16).toString('base64')},ring));assert.throws(()=>open(e,{activeKeyId:'test-a',keys:[{...generateKey('test-a')}]}));const other=seal(data,ring);assert.notEqual(other.iv,e.iv);assert.notEqual(other.ciphertext,e.ciphertext);const second=generateKey('test-b');ring.keys.push(second);ring.activeKeyId=second.id;assert.deepEqual(open(e,ring),data);assert.equal(seal(data,ring).keyId,'test-b');});
+test('encrypted SQLite persists without plaintext records',async()=>{const dir=await mkdtemp(join(tmpdir(),'seedlings-vault-test-'));try{const key=generateKey('test'),ring={activeKeyId:'test',keys:[key]},path=join(dir,'vault.sqlite'),db=storage(path,ring);db.save({secret:'sensitive-test-record'});assert.deepEqual(db.load(),{secret:'sensitive-test-record'});db.close();assert(!(await readFile(path)).includes(Buffer.from('sensitive-test-record')));}finally{await rm(dir,{recursive:true,force:true});}});
+test('server sign-in, invitation, single-use activation, CSRF, role checks, version conflicts, logout, inactive access',async()=>{
+ const password='a fictional password for tests only';const hash=await hashPassword(password);assert(await verifyPassword(password,hash));assert.equal(await verifyPassword('incorrect',hash),false);
+ let vault={users:[{id:'admin',email:'admin@example.test',name:'Admin',role:'admin',password:hash}],invites:[],state:sampleState()};const store={load:()=>structuredClone(vault),save:x=>{vault=structuredClone(x);}};
+ const server=createLmsServer({store,origin:'http://127.0.0.1',production:false});await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;
+ async function request(path,body,cookie='',csrf='',origin='http://127.0.0.1'){return fetch(base+'/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Origin:origin,Cookie:cookie,'X-CSRF-Token':csrf},body:body?JSON.stringify(body):undefined});}
+ try{
+  assert.equal((await request('session')).status,401);
+  assert.equal((await request('login',{email:'admin@example.test',password},'','','http://evil.test')).status,403);
+  assert.equal((await request('login',{email:'admin@example.test',password:'bad'})).status,401);
+  const login=await request('login',{email:'admin@example.test',password}),cookie=login.headers.get('set-cookie').split(';')[0],session=await login.json();assert.equal(session.actor.role,'admin');assert(login.headers.get('set-cookie').includes('HttpOnly'));assert(login.headers.get('set-cookie').includes('SameSite=Strict'));
+  assert.equal((await request('invite',{teacherId:'T-01'},cookie,'wrong')).status,403);
+  const inviteRes=await request('invite',{teacherId:'T-01'},cookie,session.csrf),invite=await inviteRes.json();assert.equal(inviteRes.status,200);assert(!JSON.stringify(vault).includes(invite.token));assert.equal(vault.invites[0].hash,digest(invite.token));
+  const activated=await request('activate',{token:invite.token,password});assert.equal(activated.status,200);const tCookie=activated.headers.get('set-cookie').split(';')[0],tSession=await activated.json();assert.equal(tSession.actor.role,'teacher');assert(tSession.state.students.every(s=>!('email'in s)));assert(tSession.state.sessions.every(s=>s.teacherId==='T-01'));
+  assert.equal((await request('activate',{token:invite.token,password})).status,400);
+  assert.equal((await request('invite',{teacherId:'T-02'},tCookie,tSession.csrf)).status,403);
+  const forbidden=await request('action',{version:vault.state.version,type:'addStudent',payload:{name:'No',registered:'2026-12-01'}},tCookie,tSession.csrf);assert.equal(forbidden.status,400);assert.match((await forbidden.json()).error,/Administrator/);
+  assert.equal((await request('action',{version:-1,type:'updateTeacher',payload:{id:'T-01',available:false}},cookie,session.csrf)).status,409);
+  const changed=await request('action',{version:vault.state.version,type:'updateTeacher',payload:{id:'T-01',active:false}},cookie,session.csrf);assert.equal(changed.status,200);assert.equal((await request('session',null,tCookie)).status,401);
+  assert.equal((await request('logout',{},cookie,session.csrf)).status,200);assert.equal((await request('session',null,cookie)).status,401);
+  const config=await fetch(base+'/config.js');assert.match(await config.text(),/private/);
+  assert.equal((await fetch(base+'/server/crypto.mjs')).status,404);
+ }finally{await new Promise(r=>server.close(r));}
+});
