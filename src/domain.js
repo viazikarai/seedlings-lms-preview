@@ -10,7 +10,16 @@ export const TRACKS = [
   { id: 'recitation', name: 'Recitation', short: 'Recitation', hours: 4, description: 'Listen, practise and receive individual recitation feedback.', objectives: ['Practise clear pronunciation', 'Recite with teacher guidance', 'Apply feedback independently'] },
   { id: 'seerah', name: 'Seerah', short: 'Seerah', hours: 4, description: 'Learn about the life of Prophet Muhammad (peace be upon him).', objectives: ['Recall key events', 'Explain a lesson from his life', 'Connect the lesson to daily practice'] },
 ];
-export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+export const TIME_ZONE = 'Asia/Riyadh';
+export function staffZoomLink(value) {
+  if(value===undefined||value===null||value==='')return '';
+  if(typeof value!=='string'||value.length>2048||/[\x00-\x1f\x7f]/.test(value))throw new Error('Use a full https:// Zoom invitation link.');
+  const link=value.trim();if(!link)return '';
+  let url;try{url=new URL(link);}catch{throw new Error('Use a full https:// Zoom invitation link.');}
+  if(url.protocol!=='https:'||!url.hostname||url.username||url.password)throw new Error('Use a full https:// Zoom invitation link.');
+  return url.href;
+}
+export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 export const shiftDay = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86400000).toISOString().slice(0,10);
 export const daysBetween = (a, b) => Math.floor((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
 export const validDate = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(Date.parse(`${x}T12:00:00Z`)) && new Date(`${x}T12:00:00Z`).toISOString().slice(0,10) === x;
@@ -121,6 +130,16 @@ export function applyAction(state, actor, action, day=today()) {
       assert(!d.schedule.some(x=>{const a=Date.parse(`${x.date}T${x.time}:00+03:00`); return (x.teacherId===p.teacherId||x.studentId===p.studentId)&&start<a+x.minutes*60000&&end>a;}),'This teacher or student already has a lesson at that time.');
       d.schedule.push({id:crypto.randomUUID(),studentId:p.studentId,teacherId:p.teacherId,trackId:p.trackId,date:p.date,time:p.time,minutes}); break;
     }
+    case 'saveStaffLink': {
+      admin();
+      const label=text(p.label,'Link name',100),url=staffZoomLink(p.url);assert(url,'Zoom link is required.');
+      assert(p.audience==='all'||p.audience==='admin'||d.teachers.some(t=>t.id===p.audience),'Choose a teacher or admin audience.');
+      const note=String(p.note||'').trim();assert(note.length<=300,'Note must be 300 characters or fewer.');
+      d.staffLinks??=[];
+      if(p.id){const link=d.staffLinks.find(l=>l.id===p.id);assert(link,'Zoom link not found.');Object.assign(link,{label,url,audience:p.audience,note,updatedBy:actor.name,updatedAt:new Date().toISOString()});}
+      else d.staffLinks.push({id:crypto.randomUUID(),label,url,audience:p.audience,note,updatedBy:actor.name,updatedAt:new Date().toISOString()});
+      break;
+    }
     default: throw new Error('Unsupported action.');
   }
   d.audit.unshift({id:crypto.randomUUID(),at:new Date().toISOString(),actor:actor.name,type:action.type,subject:p.studentId||p.id||p.name||p.trackId||''});
@@ -131,6 +150,6 @@ export function projectState(state, actor) {
   if (actor.role==='admin') return structuredClone(state);
   const assignments=state.assignments.filter(a=>a.teacherId===actor.teacherId);
   const ids=new Set(assignments.map(a=>a.studentId));
-  return {version:state.version,coordinators:coordinatorsFor(state),questions:(state.questions||[]).filter(q=>q.askedById===actor.teacherId||coordinatorsFor(state).some(c=>c.trackId===q.trackId&&c.teacherId===actor.teacherId)), summaries:Object.fromEntries(state.students.filter(s=>ids.has(s.id)).map(s=>[s.id,{progress:progress(state,s.id),needs:studentNeeds(state,s),lastSession:lastSession(state,'studentId',s.id)}])), students:state.students.filter(s=>ids.has(s.id)).map(({id,name,status,registered,city})=>({id,name,status,registered,city})), teachers:state.teachers.filter(t=>t.id===actor.teacherId), assignments, sessions:state.sessions.filter(s=>s.teacherId===actor.teacherId&&ids.has(s.studentId)),schedule:state.schedule.filter(s=>s.teacherId===actor.teacherId&&ids.has(s.studentId)),audit:[]};
+  return {version:state.version,staffLinks:(state.staffLinks||[]).filter(l=>l.audience==='all'||l.audience===actor.teacherId),coordinators:coordinatorsFor(state),questions:(state.questions||[]).filter(q=>q.askedById===actor.teacherId||coordinatorsFor(state).some(c=>c.trackId===q.trackId&&c.teacherId===actor.teacherId)), summaries:Object.fromEntries(state.students.filter(s=>ids.has(s.id)).map(s=>[s.id,{progress:progress(state,s.id),needs:studentNeeds(state,s),lastSession:lastSession(state,'studentId',s.id)}])), students:state.students.filter(s=>ids.has(s.id)).map(({id,name,status,registered,city})=>({id,name,status,registered,city})), teachers:state.teachers.filter(t=>t.id===actor.teacherId), assignments, sessions:state.sessions.filter(s=>s.teacherId===actor.teacherId&&ids.has(s.studentId)),schedule:state.schedule.filter(s=>s.teacherId===actor.teacherId&&ids.has(s.studentId)),audit:[]};
 }
 export function csv(rows) { return rows.map(row=>row.map(v=>{let s=String(v??'');if (/^[\s]*[=+\-@\t\r\n]/.test(s)) s="'"+s;return `"${s.replaceAll('"','""')}"`;}).join(',')).join('\r\n'); }

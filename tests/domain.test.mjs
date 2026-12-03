@@ -17,3 +17,13 @@ test('coordinator questions remain pending until a non-empty designated answer i
 test('coordinator account linking is admin-only and limits answers to its designated track',()=>{
  let s=sampleState();const salma={role:'teacher',teacherId:'T-03',name:'Sister Salma'};assert.throws(()=>act(s,'setCoordinatorAccount',{trackId:'seerah',teacherId:'T-03'},salma),/Administrator/);s=act(s,'setCoordinatorAccount',{trackId:'seerah',teacherId:'T-03'});s=act(s,'answerQuestion',{id:'question-seerah-pending',answer:'A coordinator reply.'},salma);assert.equal(s.questions.find(q=>q.id==='question-seerah-pending').status,'Answered');assert.throws(()=>act(s,'answerQuestion',{id:'question-prayer-pending',answer:'A reply'},salma),/designated coordinator/);const own=projectState(s,teacher);assert(own.questions.every(q=>q.askedById==='T-01'));const coordinator=projectState(s,salma);assert(coordinator.questions.some(q=>q.id==='question-seerah-pending'));assert(!coordinator.questions.some(q=>q.id==='question-recitation-pending'));
 });
+test('staff Zoom links are admin-managed and projected only to their teacher audience',()=>{
+ let s=sampleState();const url='https://us02web.zoom.us/j/12345678901?pwd=Example%2BPasscode&from=teacher';
+ assert.throws(()=>act(s,'saveStaffLink',{label:'Own room',url,audience:'T-01'},teacher),/Administrator/);
+ s=act(s,'saveStaffLink',{label:'Nura room',url,audience:'T-01',note:'Copy the whole link.'});const saved=s.staffLinks.at(-1);assert.equal(saved.url,url);assert.equal(saved.audience,'T-01');
+ s=act(s,'saveStaffLink',{id:saved.id,label:'Updated room',url:'https://zoom.us/j/12345678901?pwd=NewPasscode',audience:'all'});assert.equal(s.staffLinks.find(l=>l.id===saved.id).label,'Updated room');
+ const own=projectState(s,teacher);assert(own.staffLinks.some(l=>l.id==='staff-nura'));assert(own.staffLinks.every(l=>l.audience==='all'||l.audience==='T-01'));assert(!own.staffLinks.some(l=>l.audience==='admin'));
+ const hiba=projectState(s,{role:'teacher',teacherId:'T-02',name:'Sister Hiba'});assert(!hiba.staffLinks.some(l=>l.id==='staff-nura'));assert(hiba.staffLinks.some(l=>l.id===saved.id));
+ for(const bad of ['javascript:alert(1)','http://zoom.us/j/123','https://name:password@zoom.us/j/123','https://zoom.us/\n123'])assert.throws(()=>act(s,'saveStaffLink',{label:'Invalid',url:bad,audience:'all'}),/https/);
+ assert.throws(()=>act(s,'saveStaffLink',{label:'Invalid audience',url,audience:'T-999'}),/audience/);
+});

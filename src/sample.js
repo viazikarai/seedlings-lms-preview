@@ -32,5 +32,6 @@ export function sampleState() {
  {id:'question-prayer-pending',trackId:'prayer',question:'Which approved resource should I use for a wudu review lesson?',askedBy:'Sister Zahra',askedById:'T-04',status:'Pending',answer:''},
  {id:'question-prayer-answered',trackId:'prayer',question:'Should an absent student receive lesson hours?',askedBy:'Sister Nura',askedById:'T-01',status:'Answered',answer:'Mark the lesson Absent. The tracker adds zero hours, and you can plan another lesson for the student.'},
  ].map(q=>({...q,askedAt:`${shiftDay(day,-2)}T10:00:00Z`,coordinator:COORDINATORS.find(c=>c.trackId===q.trackId).name,answeredBy:q.status==='Answered'?COORDINATORS.find(c=>c.trackId===q.trackId).name:'',answeredAt:q.status==='Answered'?`${shiftDay(day,-1)}T11:00:00Z`:null}));
- return {version:1,students,teachers,assignments,sessions,schedule,coordinators:structuredClone(COORDINATORS),questions,audit:[]};
+ const staffLinks=[{id:'staff-all',label:'Teachers’ team room',audience:'all',url:'https://example.test/zoom/teachers',note:'Example shared link for the teaching team.'},{id:'staff-nura',label:'Sister Nura’s teaching room',audience:'T-01',url:'https://example.test/zoom/nura',note:'Example link assigned to Sister Nura.'},{id:'staff-admin',label:'Admin room',audience:'admin',url:'https://example.test/zoom/admin',note:'Example link kept in the admin workspace.'}];
+ return {version:1,students,teachers,assignments,sessions,schedule,staffLinks,coordinators:structuredClone(COORDINATORS),questions,audit:[]};
 }
