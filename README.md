@@ -1,21 +1,4 @@
-# Marjan Seedlings Learning Tracker
 
-Approval preview for an LMS intended to live at **marjanseedlings.com/lms**. The public GitHub Pages version uses fictional records only. The existing website has not been changed or deployed by this project.
-
-## Try the preview
-
-Open the GitHub Pages link. Anyone with the link can explore the administrator sample view without signing in. Share tracker provides a copyable public link. Use **Try teacher view** to explore a named teacher's workspace. These are role simulations, not real accounts. Changes are held only in tab memory and disappear on refresh. No analytics, third-party scripts, remote fonts, student upload, email sending, or browser persistence is used.
-
-- Add students with lasting `MS-001` IDs. Pause or archive students without deleting their history.
-- Maintain teacher profiles, training status, teaching tracks, student capacity, active membership and new-student availability separately.
-- Assign one teacher to each student and track. A student can have three teachers. Assignment changes preserve existing lesson records.
-- Record attended, absent or cancelled lessons, topic, hours, observation, next step and a practice review date.
-- Filter each learning track by completed or not completed students and see each assigned teacher. Track 4 hours per track, 12 total, as specified by the workbook. Extra hours remain in lesson history but do not inflate course progress. Attendance completion is separate from demonstrated understanding.
-- Admins add Zoom links in the teacher section for all teachers, an individual teacher or admin only. Teachers can copy or open links; only admins can edit them. Public example links are placeholders.
-- Plan individual lessons in Makkah time. Overlaps are checked for both teacher and student.
-- Review follow-up, track totals, recent changes and a CSV report with spreadsheet formula injection protection.
-- Open coordinator spaces for Sister Manar (Seerah), Sister Samar (Recitation), and Sister Ameerah (Prayer and Purification). Add a sample question, filter Pending/Answered, and save a coordinator reply. The shared admin preview can enter replies on behalf of each coordinator.
-- Preview teacher invitation. Actual accounts and one-use invitations require the private server.
 
 ## Run and test
 
