@@ -76,7 +76,7 @@ export function createLmsServer({store,origin,basePath='',production=true}){
     vault.state.audit.unshift({id:token(),at:new Date().toISOString(),actor:actor.name,type:'inviteTeacher',subject:teacher.id});store.save(vault);return json(res,200,{token:value});
    }
    return json(res,404,{error:'Not found.'});
-  }catch(e){const safe=/required|Choose|must|Teacher|Student|teacher|student|Assign|Hours|date|Capacity|capacity|Unsupported action|password|Activation|account already|session|Administrator|availability/i.test(e.message);json(res,400,{error:safe?e.message:'The request could not be completed.'});}
+  }catch(e){const safe=/required|Choose|must|Teacher|Student|teacher|student|Assign|Hours|date|Capacity|capacity|Unsupported action|password|Activation|account already|session|Administrator|administrator|coordinator|Question|Answer|availability/i.test(e.message);json(res,400,{error:safe?e.message:'The request could not be completed.'});}
  });
 }
 if(import.meta.url===`file://${process.argv[1]}`){

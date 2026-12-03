@@ -1,3 +1,10 @@
+export const COORDINATORS = [
+  {trackId:'prayer',name:'Sister Ameerah',title:'Prayer and Purification Coordinator',teacherId:null},
+  {trackId:'recitation',name:'Sister Samar',title:'Recitation Coordinator',teacherId:null},
+  {trackId:'seerah',name:'Sister Manar',title:'Seerah Coordinator',teacherId:null},
+];
+export const coordinatorsFor = state => COORDINATORS.map(c=>({...c,...state.coordinators?.find(x=>x.trackId===c.trackId)}));
+export const TRAINING_STATUSES = ['Trained','Recommended','In training','Not recorded'];
 export const TRACKS = [
   { id: 'prayer', name: 'Purification & Prayer', short: 'Purification & Prayer', hours: 4, description: 'Build confidence in purification and daily worship.', objectives: ['Explain the purpose of purification', 'Demonstrate the steps of wudu', 'Practise the daily prayer'] },
   { id: 'recitation', name: 'Recitation', short: 'Recitation', hours: 4, description: 'Listen, practise and receive individual recitation feedback.', objectives: ['Practise clear pronunciation', 'Recite with teacher guidance', 'Apply feedback independently'] },
@@ -38,6 +45,24 @@ export function applyAction(state, actor, action, day=today()) {
   const teacher = d.teachers.find(t=>t.id===actor.teacherId);
   if (actor.role==='teacher') assert(teacher?.active,'Your teaching account is inactive. Contact the administrator.');
   switch(action.type) {
+    case 'askQuestion': {
+      assert(TRACKS.some(t=>t.id===p.trackId),'Choose a valid learning track.');
+      const question=text(p.question,'Question',1000),coordinator=coordinatorsFor(d).find(c=>c.trackId===p.trackId);
+      d.questions??=[];
+      d.questions.push({id:crypto.randomUUID(),trackId:p.trackId,question,askedBy:actor.name,askedById:actor.teacherId||'admin',askedAt:new Date().toISOString(),status:'Pending',answer:'',answeredBy:'',answeredAt:null,coordinator:coordinator.name});
+      break;
+    }
+    case 'answerQuestion': {
+      const question=d.questions?.find(q=>q.id===p.id);assert(question,'Question not found.');
+      const coordinator=coordinatorsFor(d).find(c=>c.trackId===question.trackId);
+      assert(actor.role==='admin'||coordinator.teacherId===actor.teacherId,'Only the designated coordinator or administrator can answer this question.');
+      question.answer=text(p.answer,'Answer',2000);question.status='Answered';question.answeredBy=coordinator.name;question.answeredByActor=actor.name;question.answeredAt=new Date().toISOString();break;
+    }
+    case 'setCoordinatorAccount': {
+      admin();assert(TRACKS.some(t=>t.id===p.trackId),'Choose a valid learning track.');
+      assert(!p.teacherId||d.teachers.some(t=>t.id===p.teacherId&&t.active&&t.tracks.includes(p.trackId)),'Choose an active teacher for this track.');
+      d.coordinators=coordinatorsFor(d).map(c=>c.trackId===p.trackId?{...c,teacherId:p.teacherId||null}:c);break;
+    }
     case 'addStudent': {
       admin(); const name=text(p.name,'Student name',100);
       assert(validDate(p.registered) && p.registered<=day,'Choose a valid registration date, today or earlier.');
@@ -48,11 +73,13 @@ export function applyAction(state, actor, action, day=today()) {
     case 'addTeacher': {
       admin(); const name=text(p.name,'Teacher name',100); assert(Array.isArray(p.tracks)&&p.tracks.length>0&&p.tracks.every(x=>TRACKS.some(t=>t.id===x)),'Select at least one teaching track.');
       const capacity=Number(p.capacity); assert(Number.isInteger(capacity)&&capacity>=1&&capacity<=100,'Capacity must be between 1 and 100 students.');
-      d.teachers.push({id:nextId(d.teachers,'T-',2),name,tracks:[...new Set(p.tracks)],active:true,available:true,capacity,availability:String(p.availability||'To be confirmed').slice(0,200),email:String(p.email||'').trim().slice(0,160)}); break;
+      const trainingStatus=p.trainingStatus||'Not recorded'; assert(TRAINING_STATUSES.includes(trainingStatus),'Choose a valid training status.');
+      d.teachers.push({trainingStatus,id:nextId(d.teachers,'T-',2),name,tracks:[...new Set(p.tracks)],active:true,available:true,capacity,availability:String(p.availability||'To be confirmed').slice(0,200),email:String(p.email||'').trim().slice(0,160)}); break;
     }
     case 'updateTeacher': {
       assert(actor.role==='admin'||p.id===actor.teacherId,'You can only update your own availability.');
       const t=d.teachers.find(t=>t.id===p.id); assert(t,'Teacher not found.');
+      if ('trainingStatus' in p) { admin(); assert(TRAINING_STATUSES.includes(p.trainingStatus),'Choose a valid training status.'); t.trainingStatus=p.trainingStatus; }
       if ('active' in p) { admin(); assert(typeof p.active==='boolean','Invalid active status.'); t.active=p.active; }
       if ('available' in p) { assert(typeof p.available==='boolean','Invalid availability.'); t.available=p.available; }
       if ('availability' in p) t.availability=String(p.availability).slice(0,200);
@@ -96,7 +123,7 @@ export function applyAction(state, actor, action, day=today()) {
     }
     default: throw new Error('Unsupported action.');
   }
-  d.audit.unshift({id:crypto.randomUUID(),at:new Date().toISOString(),actor:actor.name,type:action.type,subject:p.studentId||p.id||p.name||''});
+  d.audit.unshift({id:crypto.randomUUID(),at:new Date().toISOString(),actor:actor.name,type:action.type,subject:p.studentId||p.id||p.name||p.trackId||''});
   d.version=(d.version||0)+1;
   return d;
 }
@@ -104,6 +131,6 @@ export function projectState(state, actor) {
   if (actor.role==='admin') return structuredClone(state);
   const assignments=state.assignments.filter(a=>a.teacherId===actor.teacherId);
   const ids=new Set(assignments.map(a=>a.studentId));
-  return {version:state.version, summaries:Object.fromEntries(state.students.filter(s=>ids.has(s.id)).map(s=>[s.id,{progress:progress(state,s.id),needs:studentNeeds(state,s),lastSession:lastSession(state,'studentId',s.id)}])), students:state.students.filter(s=>ids.has(s.id)).map(({id,name,status,registered,city})=>({id,name,status,registered,city})), teachers:state.teachers.filter(t=>t.id===actor.teacherId), assignments, sessions:state.sessions.filter(s=>s.teacherId===actor.teacherId&&ids.has(s.studentId)),schedule:state.schedule.filter(s=>s.teacherId===actor.teacherId&&ids.has(s.studentId)),audit:[]};
+  return {version:state.version,coordinators:coordinatorsFor(state),questions:(state.questions||[]).filter(q=>q.askedById===actor.teacherId||coordinatorsFor(state).some(c=>c.trackId===q.trackId&&c.teacherId===actor.teacherId)), summaries:Object.fromEntries(state.students.filter(s=>ids.has(s.id)).map(s=>[s.id,{progress:progress(state,s.id),needs:studentNeeds(state,s),lastSession:lastSession(state,'studentId',s.id)}])), students:state.students.filter(s=>ids.has(s.id)).map(({id,name,status,registered,city})=>({id,name,status,registered,city})), teachers:state.teachers.filter(t=>t.id===actor.teacherId), assignments, sessions:state.sessions.filter(s=>s.teacherId===actor.teacherId&&ids.has(s.studentId)),schedule:state.schedule.filter(s=>s.teacherId===actor.teacherId&&ids.has(s.studentId)),audit:[]};
 }
 export function csv(rows) { return rows.map(row=>row.map(v=>{let s=String(v??'');if (/^[\s]*[=+\-@\t\r\n]/.test(s)) s="'"+s;return `"${s.replaceAll('"','""')}"`;}).join(',')).join('\r\n'); }

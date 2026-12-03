@@ -7,6 +7,7 @@ A static GitHub Pages sample with fictional records. Its role switch demonstrate
 ## Private server prototype
 
 - Administrators manage all records. Teachers can read assigned students, their own teaching records and plans, and overall course-hour summaries for their assigned students. Contact details, unrelated students, other teachers' notes, and admin audit history are omitted server-side.
+- Teachers see questions they asked and, when linked as a coordinator, questions for their designated track. Only the designated coordinator or an administrator can save an answer. Coordinator account linking is admin-only. The public preview demonstrates replies on behalf of a coordinator and has no real account authentication.
 - Teachers record sessions only for their active assignments, under their own teacher identity. Administrative mutations require the admin role on the server.
 - Passwords use scrypt N=131072, r=8, p=1 and independent random salts. Password hashes are also inside encrypted storage. Password hashing is distinct from post-quantum public-key cryptography.
 - Session tokens contain 256 random bits, are stored hashed in server memory, expire after eight hours and use HttpOnly, SameSite=Strict, Secure cookies in production. Restarting the process invalidates sessions. Disabling a teacher is checked on every request.
